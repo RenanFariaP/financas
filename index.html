@@ -11,7 +11,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
-<script src="config.js?v=7"></script>
+<script src="config.js?v=8"></script>
 <title>Finanças · Bequinha & Renan</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -866,6 +866,7 @@ function renderFaturas() {
   const el = $('#cardFaturas'); if (!el) return;
   const serie = serieDespesas();
   const cab = `<div class="cab-f"><h3>Despesas dos próximos meses</h3><div class="leg-f"><span><i class="fixa"></i>Contas fixas</span><span><i class="cart"></i>Cartões</span></div></div>`;
+  if (!(S.d.despesasMes || []).length) { el.innerHTML = cab + `<div class="sk" style="height:150px;margin-top:4px"></div>`; return; } // dados antigos salvos no aparelho: aguarda a atualização
   if (!serie.length) { el.innerHTML = cab + `<div class="vazio" style="padding:18px 8px">Sem dados para os próximos meses.</div>`; return; }
   if (!serie.some(x => x.k === S.fatSel)) S.fatSel = serie[0].k;
   const max = Math.max(1, ...serie.map(x => x.total));
