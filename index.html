@@ -11,7 +11,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
-<script src="config.js?v=8"></script>
+<script src="config.js?v=9"></script>
 <title>Finanças · Bequinha & Renan</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -157,6 +157,9 @@ header.rolou{border-bottom-color:var(--borda)}
 @media (max-width:440px){.duas.fat-data{grid-template-columns:1fr}}
 .resumo-parc{font-size:13px;color:var(--txt-2);padding:10px 12px;border-radius:12px;background:var(--menta-2);border:1px solid color-mix(in srgb,var(--menta) 25%,transparent)}
 .resumo-parc b{font-family:var(--mono);font-weight:600;color:var(--txt)}
+.campo-desc{position:relative}
+.campo-desc .cont{position:absolute;right:4px;top:0;font-family:var(--mono);font-size:11px;color:var(--txt-3);pointer-events:none}
+.campo-desc .cont.cheio{color:var(--ambar)}
 .tag.parc{background:var(--vidro-2);color:var(--txt-2);font-family:var(--mono)}
 
 /* próximas faturas (barras por mês) */
@@ -1058,6 +1061,7 @@ function renderCartoes() {
   const p = $('#painel-cartoes');
   const antigo = p.querySelector('#formCartao');
   const digitado = antigo ? antigo.v.value : '';
+  const descDigitada = antigo ? antigo.desc.value : '';
 
   p.innerHTML = `<div class="titulo"><h2>Fatura de ${nomeMes(m)}</h2><p>${itens.length} lançamento${itens.length === 1 ? '' : 's'}</p></div>
   <div class="colunas">
@@ -1070,6 +1074,7 @@ function renderCartoes() {
           <label class="campo"><span>Em quantas vezes</span><div class="passo"><button type="button" data-passo="-1" aria-label="Menos uma parcela">−</button><input name="parcelas" inputmode="numeric" value="${S.nParc || 2}" aria-label="Número de parcelas"><button type="button" data-passo="1" aria-label="Mais uma parcela">+</button></div></label>
           <div class="resumo-parc" id="resumoParc"></div>
         </div>
+        <label class="campo campo-desc"><span>Descrição <small style="font-weight:400">(opcional)</small></span><input name="desc" maxlength="20" placeholder="ex.: Coleira com airtag" value="${esc(descDigitada)}" autocomplete="off"><span class="cont">${descDigitada.length}/20</span></label>
         <div class="plasticos">${d.cartoesLista.map(k => `<button type="button" class="plastico ${k}" data-cartao="${k}" aria-pressed="${S.cartaoSel === k}"><div class="chip-c"></div><span class="nfc">${I.nfc}</span><div><b>${k}</b><br><small>${brl(porCartao[k])}</small></div></button>`).join('')}</div>
         <div><div class="campo"><span>Categoria</span></div><div class="chips">${d.categorias.map(c => `<button type="button" data-cat="${esc(c)}" aria-pressed="${S.catSel === c}"><i style="background:${corCat(c)}"></i>${esc(c)}</button>`).join('')}</div></div>
         <div class="duas fat-data">
@@ -1091,7 +1096,7 @@ function renderCartoes() {
       <div class="card lista" style="padding:6px">${itens.length ? itens.map(x => `
         <div class="lanc" data-edit="${x.linha}">
           <div class="av" style="background:color-mix(in srgb,${corCat(x.categoria)} 16%,transparent);color:${corCat(x.categoria)}">${esc(x.categoria.charAt(0))}</div>
-          <div class="t"><b>${esc(x.categoria)}${x.parcela ? ` <span class="tag parc">${esc(x.parcela)}</span>` : ''}</b><small>${dataBr(x.data)} · ${x.cartao ? esc(x.cartao) : '<span style="color:var(--ambar)">sem cartão</span>'}</small></div>
+          <div class="t"><b>${esc(x.descricao || x.categoria)}${x.parcela ? ` <span class="tag parc">${esc(x.parcela)}</span>` : ''}</b><small>${x.descricao ? esc(x.categoria) + ' · ' : ''}${dataBr(x.data)} · ${x.cartao ? esc(x.cartao) : '<span style="color:var(--ambar)">sem cartão</span>'}</small></div>
           <div class="v">${brl(x.valor)}</div>
           <button class="x" data-rem="${x.linha}" aria-label="Remover">${I.x}</button>
         </div>`).join('') : `<div class="vazio"><div class="ic">${I.cartao}</div><b>Nenhum gasto nesta fatura</b>Lance o primeiro no formulário ao lado.</div>`}</div>
@@ -1145,6 +1150,8 @@ function renderCartoes() {
   f.parcelas.oninput = () => { S.nParc = nParcelas(); resumoParcelas(); };
   f.parcelas.onblur = () => { f.parcelas.value = nParcelas(); };
   f.v.addEventListener('input', resumoParcelas);
+  const contDesc = f.querySelector('.campo-desc .cont');
+  f.desc.oninput = () => { contDesc.textContent = f.desc.value.length + '/20'; contDesc.classList.toggle('cheio', f.desc.value.length >= 20); };
   f.fatura.addEventListener('change', resumoParcelas);
   resumoParcelas();
   f.querySelectorAll('[data-cartao]').forEach(b => b.onclick = () => { S.cartaoSel = b.dataset.cartao; f.querySelectorAll('[data-cartao]').forEach(o => o.setAttribute('aria-pressed', o === b)); });
@@ -1160,14 +1167,16 @@ function renderCartoes() {
     const nomeFat = NOMES_MES[d.meses.indexOf(mesFat)].toLowerCase() + ' de ' + anoFat;
     const n = S.parcelado ? nParcelas() : 1, fx = faixaParcelas(n);
     const msg = n > 1 ? `Compra em ${n}x de ${brl(v)} lançada (${fx.de} a ${fx.ate})` : `Gasto lançado na fatura de ${nomeFat}`;
-    const ok = await acao(msg, 'addCartao', { valor: v, parcelas: n, cartao: S.cartaoSel, categoria: S.catSel, mes: mesFat, ano: Number(anoFat), data: f.data.value });
+    const desc = f.desc.value.trim();
+    const ok = await acao(msg, 'addCartao', { valor: v, parcelas: n, descricao: desc, cartao: S.cartaoSel, categoria: S.catSel, mes: mesFat, ano: Number(anoFat), data: f.data.value });
+    if (ok && $('#formCartao')) { $('#formCartao').desc.value = ''; $('#formCartao .campo-desc .cont').textContent = '0/20'; }
     const nf = $('#formCartao');
     if (nf) { if (!ok) nf.v.value = fmtInput(v); const nb = nf.querySelector('[type=submit]'); nb.disabled = false; nb.textContent = 'Lançar gasto'; nf.v.focus(); }
   };
   p.querySelectorAll('[data-rem]').forEach(b => b.onclick = e => {
     e.stopPropagation();
     const it = d.cartoes.find(x => x.linha == b.dataset.rem);
-    confirmar('Remover gasto?', `${esc(it.categoria)} · ${esc(it.cartao || 'sem cartão')} · ${brl(it.valor)}`, () => acao('Gasto removido', 'removeItem', 'cartao', it.linha, it));
+    confirmar('Remover gasto?', `${esc(it.descricao ? it.descricao + ' · ' : '')}${esc(it.categoria)} · ${esc(it.cartao || 'sem cartão')} · ${brl(it.valor)}`, () => acao('Gasto removido', 'removeItem', 'cartao', it.linha, it));
   });
   p.querySelectorAll('[data-edit]').forEach(el => el.onclick = () => editarCartao(d.cartoes.find(x => x.linha == el.dataset.edit)));
 }
@@ -1175,9 +1184,10 @@ function renderCartoes() {
 function editarCartao(it) {
   const d = S.d;
   abrirFolha(`<form>
-    <h3>Editar gasto</h3><div class="sub">${esc(it.categoria)} · ${dataBr(it.data)}</div>
+    <h3>Editar gasto</h3><div class="sub">${esc(it.descricao || it.categoria)}${it.parcela ? ' · parcela ' + esc(it.parcela) : ''} · ${dataBr(it.data)}</div>
     <div class="corpo">
       <label class="valor-input"><span>R$</span><input name="v" inputmode="decimal" value="${fmtInput(it.valor)}"></label>
+      <label class="campo"><span>Descrição</span><input name="desc" maxlength="20" placeholder="ex.: Coleira com airtag" value="${esc(it.descricao || '')}" autocomplete="off"></label>
       <div class="duas">
         <label class="campo"><span>Cartão</span><select name="cartao"><option value="">—</option>${d.cartoesLista.map(k => `<option ${it.cartao === k ? 'selected' : ''}>${k}</option>`).join('')}</select></label>
         <label class="campo"><span>Categoria</span><select name="cat">${d.categorias.map(c => `<option ${it.categoria === c ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select></label>
@@ -1188,7 +1198,7 @@ function editarCartao(it) {
     </div></form>`, async fd => {
     const v = lerValor(fd.get('v'));
     if (isNaN(v) || v <= 0) { toast('Valor inválido', true); return false; }
-    return acao('Gasto atualizado', 'updateCartao', it.linha, it, { valor: v, cartao: fd.get('cartao'), categoria: fd.get('cat'), mes: fd.get('mes'), data: fd.get('data') });
+    return acao('Gasto atualizado', 'updateCartao', it.linha, it, { valor: v, descricao: String(fd.get('desc') || '').trim(), cartao: fd.get('cartao'), categoria: fd.get('cat'), mes: fd.get('mes'), data: fd.get('data') });
   });
 }
 
