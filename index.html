@@ -11,7 +11,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
-<script src="config.js?v=4"></script>
+<script src="config.js?v=5"></script>
 <title>Finanças · Bequinha & Renan</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -195,7 +195,9 @@ nav.abas button[aria-selected="true"] svg{transform:translateY(-1px) scale(1.08)
   nav.abas button svg{width:18px;height:18px}
 }
 
-main{padding-bottom:130px}
+/* espaço para o menu flutuante não cobrir o fim da página (inclui a barra de gestos do iPhone) */
+main.wrap{padding-bottom:calc(112px + env(safe-area-inset-bottom))}
+@media (min-width:900px){main.wrap{padding-bottom:48px}}
 section.painel{display:none}
 section.painel.ativo{display:block;animation:troca .5s var(--mola)}
 @keyframes troca{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
