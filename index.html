@@ -11,7 +11,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
-<script src="config.js?v=9"></script>
+<script src="config.js?v=10"></script>
 <title>Finanças · Bequinha & Renan</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -177,7 +177,8 @@ header.rolou{border-bottom-color:var(--borda)}
 .col-f[aria-pressed="true"]{border-color:var(--menta);background:var(--menta-2);box-shadow:0 0 0 3px var(--menta-2)}
 .col-f .m{font-size:12px;font-weight:600;color:var(--txt-2)}
 .col-f .area{height:110px;display:flex;align-items:flex-end;justify-content:center}
-.col-f .bar{width:22px;display:flex;flex-direction:column;justify-content:flex-end;gap:2px;overflow:hidden;transform-origin:bottom;animation:sobe .9s var(--mola) both;min-height:2px}
+.col-f .bar{width:22px;display:flex;flex-direction:column;justify-content:flex-end;gap:2px;overflow:hidden;transform-origin:bottom;min-height:2px}
+.barras-f.anim .bar{animation:sobe .9s var(--mola) both}
 .col-f .pt{display:block;width:100%;flex:none;min-height:0}
 .col-f .pt:first-child{border-radius:4px 4px 0 0}
 .col-f .pt[style*="height:0%"]{display:none}
@@ -751,11 +752,11 @@ function renderAnos() {
     trocarAno(Number(v));
   };
 }
-async function trocarAno(ano) {
+async function trocarAno(ano, mes, animar = true) {
   if (ano === S.ano) return;
   S.ano = ano;
-  S.mes = ano === ANO_HOJE ? MES_HOJE : 0;
-  S.primeira = true;
+  S.mes = mes !== undefined ? mes : (ano === ANO_HOJE ? MES_HOJE : 0);
+  S.primeira = animar;
   salvandoN++; marcarSync(); $('#sync span').textContent = 'Carregando…';
   try { await carregar(); } finally { salvandoN--; marcarSync(); }
 }
@@ -843,6 +844,11 @@ function renderBento() {
 }
 
 /* ---------- Despesas dos próximos meses ---------- */
+// Leva o app inteiro (seletor de ano, meses, contas, cartões) para o mês escolhido no gráfico
+async function irParaMes(ano, idx) {
+  if (ano !== S.ano) { await trocarAno(ano, idx, false); return; }
+  if (S.mes !== idx) { S.mes = idx; render(); }
+}
 // Total de despesas (contas fixas + fatura do cartão) de cada mês, da atual até a última fatura de cartão lançada.
 // O cartão define até onde ir: depois disso a planilha usaria o valor fixo do cartão e o total não seria real.
 function serieDespesas() {
@@ -873,7 +879,8 @@ function renderFaturas() {
   if (!serie.length) { el.innerHTML = cab + `<div class="vazio" style="padding:18px 8px">Sem dados para os próximos meses.</div>`; return; }
   if (!serie.some(x => x.k === S.fatSel)) S.fatSel = serie[0].k;
   const max = Math.max(1, ...serie.map(x => x.total));
-  el.innerHTML = cab + `<div class="barras-f" role="group" aria-label="Total de despesas por mês">${serie.map((x, i) => {
+  const animar = !S.fatAnimou; S.fatAnimou = true;
+  el.innerHTML = cab + `<div class="barras-f ${animar ? 'anim' : ''}" role="group" aria-label="Total de despesas por mês">${serie.map((x, i) => {
     const hT = x.total > 0 ? Math.max(3, x.total / max * 100) : 0;
     const pCart = x.total > 0 ? x.cartao / x.total * 100 : 0;
     const nome = NOMES_MES[x.idx] + ' de ' + x.ano;
@@ -882,14 +889,19 @@ function renderFaturas() {
       <span class="area"><span class="bar" style="height:${hT}%;animation-delay:${i * 50}ms"><span class="pt cart" style="height:${pCart}%"></span><span class="pt fixa"></span></span></span>
       <span class="v">${brl(x.total).replace('R$ ', '')}</span></button>`;
   }).join('')}</div><div class="det-f" id="detFat"></div>`;
+  const barras = el.querySelector('.barras-f');
+  // mantém a rolagem horizontal entre re-renderizações (no celular a fileira rola para o lado)
+  if (S.fatScroll !== undefined) barras.scrollLeft = S.fatScroll;
+  else { const sel = el.querySelector('.col-f[aria-pressed="true"]'); if (sel) requestAnimationFrame(() => { barras.scrollLeft = Math.max(0, sel.offsetLeft - 8); }); }
+  barras.addEventListener('scroll', () => { S.fatScroll = barras.scrollLeft; }, { passive: true });
   el.querySelectorAll('[data-k]').forEach(b => b.onclick = () => {
     S.fatSel = Number(b.dataset.k);
     el.querySelectorAll('[data-k]').forEach(o => o.setAttribute('aria-pressed', o === b));
     renderDetalheFatura(serie);
+    const x = serie.find(y => y.k === S.fatSel);
+    irParaMes(x.ano, x.idx);
   });
   renderDetalheFatura(serie);
-  const sel = el.querySelector('.col-f[aria-pressed="true"]');
-  if (sel) requestAnimationFrame(() => sel.scrollIntoView({ block: 'nearest', inline: 'nearest' }));
 }
 function renderDetalheFatura(serie) {
   const i = serie.findIndex(x => x.k === S.fatSel), x = serie[i], ant = serie[i - 1];
@@ -912,12 +924,7 @@ function renderDetalheFatura(serie) {
       <div><i class="fixa"></i><span>Contas fixas</span><b>${brl(x.fixas)}</b></div>
     </div>
     ${fixas ? `<div class="linhas">${fixas}</div>` : ''}
-    <button class="lnk" id="verFat">Ver contas do mês →</button>`;
-  $('#verFat').onclick = async () => {
-    if (x.ano !== S.ano) await trocarAno(x.ano);
-    S.mes = x.idx; render(); trocarAba('contas');
-    $('#painel-contas').scrollIntoView({ behavior: 'smooth', block: 'start' });
-  };
+`;
 }
 
 /* ---------- Contas ---------- */
