@@ -1,6 +1,6 @@
 // Service worker: guarda a "casca" do app para abrir rápido e funcionar sem internet.
 // Os dados vêm sempre da API (outro domínio) e nunca passam por este cache.
-const VERSAO = 'financas-v6';
+const VERSAO = 'financas-v7';
 const CASCA = ['./', 'index.html', 'config.js', 'manifest.webmanifest',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png', 'icons/favicon-32.png'];
 

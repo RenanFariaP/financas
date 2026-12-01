@@ -11,7 +11,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
-<script src="config.js?v=6"></script>
+<script src="config.js?v=7"></script>
 <title>Finanças · Bequinha & Renan</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -174,9 +174,24 @@ header.rolou{border-bottom-color:var(--borda)}
 .col-f[aria-pressed="true"]{border-color:var(--menta);background:var(--menta-2);box-shadow:0 0 0 3px var(--menta-2)}
 .col-f .m{font-size:12px;font-weight:600;color:var(--txt-2)}
 .col-f .area{height:110px;display:flex;align-items:flex-end;justify-content:center}
-.col-f .bar{width:22px;border-radius:4px 4px 0 0;background:color-mix(in srgb,var(--menta) 55%,transparent);transform-origin:bottom;animation:sobe .9s var(--mola) both;min-height:2px}
-.col-f[aria-pressed="true"] .bar{background:var(--menta)}
-.col-f .bar.zero{background:var(--borda-2)}
+.col-f .bar{width:22px;display:flex;flex-direction:column;justify-content:flex-end;gap:2px;overflow:hidden;transform-origin:bottom;animation:sobe .9s var(--mola) both;min-height:2px}
+.col-f .pt{display:block;width:100%;flex:none;min-height:0}
+.col-f .pt:first-child{border-radius:4px 4px 0 0}
+.col-f .pt[style*="height:0%"]{display:none}
+.col-f .pt.cart{min-height:3px}
+.col-f .pt.fixa{flex:1 1 auto}
+.pt.cart,.leg-f i.cart,.partes-f i.cart{background:color-mix(in srgb,var(--menta) 60%,transparent)}
+.pt.fixa,.leg-f i.fixa,.partes-f i.fixa{background:color-mix(in srgb,var(--cinza) 45%,transparent)}
+.col-f[aria-pressed="true"] .pt.cart{background:var(--menta)}
+.col-f[aria-pressed="true"] .pt.fixa{background:color-mix(in srgb,var(--cinza) 75%,transparent)}
+.leg-f{display:flex;gap:12px;font-size:12px;color:var(--txt-2)}
+.leg-f span{display:flex;align-items:center;gap:6px}
+.leg-f i,.partes-f i{width:9px;height:9px;border-radius:3px;display:inline-block;flex:none}
+.partes-f{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.partes-f>div{display:grid;grid-template-columns:auto 1fr;align-items:center;column-gap:8px;padding:10px 12px;border-radius:14px;background:var(--vidro);border:1px solid var(--borda)}
+.partes-f span{font-size:12.5px;color:var(--txt-2)}
+.partes-f b{grid-column:1/-1;font-family:var(--mono);font-weight:600;font-size:16px;letter-spacing:-.03em;margin-top:4px}
+.partes-f small{grid-column:1/-1;font-size:11.5px;color:var(--txt-3)}
 .col-f .v{font-family:var(--mono);font-size:11.5px;font-weight:500;letter-spacing:-.03em;color:var(--txt-2);white-space:nowrap}
 .col-f[aria-pressed="true"] .v{color:var(--txt);font-weight:600}
 .det-f{display:grid;gap:10px;margin-top:12px;padding-top:12px;border-top:1px solid var(--borda)}
@@ -519,6 +534,7 @@ function normalizar(d) {
     c.meses.forEach(x => { x.valor = (typeof x.valor === 'number' && !isNaN(x.valor)) ? x.valor : null; x.status = x.status || ''; });
   });
   ['parciais', 'extras', 'cartoes'].forEach(k => (d[k] = d[k] || []).forEach(i => i.valor = Number(i.valor) || 0));
+  d.despesasMes = (d.despesasMes || []).map(x => ({ ano: Number(x.ano), mes: x.mes, total: Number(x.total) || 0, contas: (x.contas || []).map(c => ({ nome: c.nome, valor: Number(c.valor) || 0, cartao: !!c.cartao })) }));
   d.faturas = (d.faturas || []).map(f => ({ ano: Number(f.ano), mes: f.mes, total: Number(f.total) || 0, porCartao: f.porCartao || {}, porCategoria: f.porCategoria || {} }));
   return d;
 }
@@ -823,20 +839,23 @@ function renderBento() {
   $('#bento').querySelectorAll('[data-abrir]').forEach(b => b.onclick = () => abrirConta(S.d.contas.find(c => c.linha == b.dataset.abrir)));
 }
 
-/* ---------- Próximas faturas ---------- */
-// Uma barra por mês, da fatura aberta (mês atual) até o último mês com lançamento de cartão
-function serieFaturas() {
-  const fs = S.d.faturas || [];
+/* ---------- Despesas dos próximos meses ---------- */
+// Total de despesas (contas fixas + fatura do cartão) de cada mês, da atual até a última fatura de cartão lançada.
+// O cartão define até onde ir: depois disso a planilha usaria o valor fixo do cartão e o total não seria real.
+function serieDespesas() {
   const inicio = ANO_HOJE * 12 + MES_HOJE;
-  const porChave = {};
-  fs.forEach(f => porChave[f.ano * 12 + S.d.meses.indexOf(f.mes)] = f);
-  const chaves = Object.keys(porChave).map(Number).filter(k => k >= inicio);
-  if (!chaves.length) return [];
-  const fim = Math.max(...chaves), out = [];
+  const desp = {};
+  (S.d.despesasMes || []).forEach(x => desp[x.ano * 12 + S.d.meses.indexOf(x.mes)] = x);
+  const cartoes = (S.d.faturas || []).map(f => f.ano * 12 + S.d.meses.indexOf(f.mes)).filter(k => k >= inicio);
+  const fim = cartoes.length ? Math.max(...cartoes) : inicio;
+  const fat = {};
+  (S.d.faturas || []).forEach(f => fat[f.ano * 12 + S.d.meses.indexOf(f.mes)] = f);
+  const out = [];
   for (let k = inicio; k <= fim; k++) {
-    const f = porChave[k], idx = k % 12, ano = Math.floor(k / 12);
-    const valor = !f ? 0 : S.filtroFat === 'todos' ? f.total : (f.porCartao[S.filtroFat] || 0);
-    out.push({ k, idx, ano, valor, f });
+    const x = desp[k];
+    if (!x) break; // ano ainda não criado na planilha
+    const cartao = x.contas.filter(c => c.cartao).reduce((a, c) => a + c.valor, 0);
+    out.push({ k, idx: k % 12, ano: Math.floor(k / 12), total: x.total, cartao, fixas: x.total - cartao, contas: x.contas, fatura: fat[k] });
   }
   return out;
 }
@@ -845,22 +864,20 @@ const SETA = { sobe: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor"
 
 function renderFaturas() {
   const el = $('#cardFaturas'); if (!el) return;
-  S.filtroFat = S.filtroFat || 'todos';
-  const serie = serieFaturas();
-  const filtros = ['todos', ...S.d.cartoesLista];
-  const cab = `<div class="cab-f"><h3>Próximas faturas</h3><div class="filtro-f" role="group" aria-label="Filtrar por cartão">${filtros.map(c => `<button data-filtro="${c}" aria-pressed="${S.filtroFat === c}">${c === 'todos' ? 'Todos' : c}</button>`).join('')}</div></div>`;
-  if (!serie.length) { el.innerHTML = cab + `<div class="vazio" style="padding:18px 8px">Nenhum lançamento de cartão para os próximos meses.</div>`; ligarFiltros(el); return; }
+  const serie = serieDespesas();
+  const cab = `<div class="cab-f"><h3>Despesas dos próximos meses</h3><div class="leg-f"><span><i class="fixa"></i>Contas fixas</span><span><i class="cart"></i>Cartões</span></div></div>`;
+  if (!serie.length) { el.innerHTML = cab + `<div class="vazio" style="padding:18px 8px">Sem dados para os próximos meses.</div>`; return; }
   if (!serie.some(x => x.k === S.fatSel)) S.fatSel = serie[0].k;
-  const max = Math.max(1, ...serie.map(x => x.valor));
-  el.innerHTML = cab + `<div class="barras-f" role="group" aria-label="Valor de cada fatura">${serie.map((x, i) => {
-    const h = x.valor > 0 ? Math.max(3, x.valor / max * 100) : 0;
+  const max = Math.max(1, ...serie.map(x => x.total));
+  el.innerHTML = cab + `<div class="barras-f" role="group" aria-label="Total de despesas por mês">${serie.map((x, i) => {
+    const hT = x.total > 0 ? Math.max(3, x.total / max * 100) : 0;
+    const pCart = x.total > 0 ? x.cartao / x.total * 100 : 0;
     const nome = NOMES_MES[x.idx] + ' de ' + x.ano;
-    return `<button class="col-f" data-k="${x.k}" aria-pressed="${x.k === S.fatSel}" title="${nome}: ${brl(x.valor)}" aria-label="Fatura de ${nome}: ${brl(x.valor)}">
+    return `<button class="col-f" data-k="${x.k}" aria-pressed="${x.k === S.fatSel}" title="${nome}: ${brl(x.total)} (cartões ${brl(x.cartao)})" aria-label="Despesas de ${nome}: ${brl(x.total)}, sendo ${brl(x.cartao)} de cartões">
       <span class="m">${rotuloMes(x.idx, x.ano)}</span>
-      <span class="area"><span class="bar ${x.valor ? '' : 'zero'}" style="height:${h}%;animation-delay:${i * 50}ms"></span></span>
-      <span class="v">${brl(x.valor).replace('R$ ', '')}</span></button>`;
+      <span class="area"><span class="bar" style="height:${hT}%;animation-delay:${i * 50}ms"><span class="pt cart" style="height:${pCart}%"></span><span class="pt fixa"></span></span></span>
+      <span class="v">${brl(x.total).replace('R$ ', '')}</span></button>`;
   }).join('')}</div><div class="det-f" id="detFat"></div>`;
-  ligarFiltros(el);
   el.querySelectorAll('[data-k]').forEach(b => b.onclick = () => {
     S.fatSel = Number(b.dataset.k);
     el.querySelectorAll('[data-k]').forEach(o => o.setAttribute('aria-pressed', o === b));
@@ -870,32 +887,32 @@ function renderFaturas() {
   const sel = el.querySelector('.col-f[aria-pressed="true"]');
   if (sel) requestAnimationFrame(() => sel.scrollIntoView({ block: 'nearest', inline: 'nearest' }));
 }
-function ligarFiltros(el) {
-  el.querySelectorAll('[data-filtro]').forEach(b => b.onclick = () => { S.filtroFat = b.dataset.filtro; renderFaturas(); });
-}
 function renderDetalheFatura(serie) {
   const i = serie.findIndex(x => x.k === S.fatSel), x = serie[i], ant = serie[i - 1];
   const nome = NOMES_MES[x.idx].toLowerCase() + ' de ' + x.ano;
   let variacao = '';
   if (ant) {
-    const dif = x.valor - ant.valor, pct = ant.valor ? Math.abs(dif) / ant.valor * 100 : null;
+    const dif = x.total - ant.total, pct = ant.total ? Math.abs(dif) / ant.total * 100 : null;
     const tipo = Math.abs(dif) < 0.005 ? 'igual' : dif > 0 ? 'sobe' : 'cai';
     const txt = tipo === 'igual' ? 'igual a ' : (tipo === 'sobe' ? 'mais ' : 'menos ') + brl(Math.abs(dif)) + (pct !== null ? ' (' + pct.toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + '%)' : '') + ' que ';
     variacao = `<span class="var ${tipo}">${SETA[tipo] || ''}${txt}${NOMES_MES[ant.idx].toLowerCase()}</span>`;
   }
-  const f = x.f, filtrado = S.filtroFat !== 'todos';
-  const cartoes = f && !filtrado ? Object.entries(f.porCartao).sort((a, b) => b[1] - a[1]).map(([c, v]) => `<span>${esc(c)} <b>${brl(v)}</b></span>`).join('') : '';
-  const cats = f && !filtrado ? Object.entries(f.porCategoria).sort((a, b) => b[1] - a[1]).slice(0, 4).map(([c, v]) => `<span><i style="display:inline-block;width:8px;height:8px;border-radius:3px;margin-right:5px;background:${corCat(c)}"></i>${esc(c)} <b>${brl(v)}</b></span>`).join('') : '';
+  const porCartao = x.fatura ? Object.entries(x.fatura.porCartao).sort((a, b) => b[1] - a[1]).map(([c, v]) => `${esc(c)} ${brl(v)}`).join(' · ') : '';
+  const fixas = x.contas.filter(c => !c.cartao && c.valor > 0).sort((a, b) => b.valor - a.valor)
+    .map(c => `<span>${esc(c.nome)} <b>${brl(c.valor)}</b></span>`).join('');
   $('#detFat').innerHTML = `
-    <div class="topo-d"><b>Fatura de ${nome}${filtrado ? ' · ' + esc(S.filtroFat) : ''}${x.k === ANO_HOJE * 12 + MES_HOJE ? ' · aberta' : ''}</b><strong>${brl(x.valor)}</strong></div>
+    <div class="topo-d"><b>Despesas de ${nome}${x.k === ANO_HOJE * 12 + MES_HOJE ? ' · mês atual' : ''}</b><strong>${brl(x.total)}</strong></div>
     ${variacao ? `<div>${variacao}</div>` : ''}
-    ${cartoes ? `<div class="linhas">${cartoes}</div>` : ''}
-    ${cats ? `<div class="linhas">${cats}</div>` : ''}
-    <button class="lnk" id="verFat">Ver lançamentos →</button>`;
+    <div class="partes-f">
+      <div><i class="cart"></i><span>Cartões</span><b>${brl(x.cartao)}</b>${porCartao ? `<small>${porCartao}</small>` : ''}</div>
+      <div><i class="fixa"></i><span>Contas fixas</span><b>${brl(x.fixas)}</b></div>
+    </div>
+    ${fixas ? `<div class="linhas">${fixas}</div>` : ''}
+    <button class="lnk" id="verFat">Ver contas do mês →</button>`;
   $('#verFat').onclick = async () => {
     if (x.ano !== S.ano) await trocarAno(x.ano);
-    S.mes = x.idx; render(); trocarAba('cartoes');
-    $('#painel-cartoes').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    S.mes = x.idx; render(); trocarAba('contas');
+    $('#painel-contas').scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
 }
 
