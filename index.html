@@ -11,7 +11,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
-<script src="config.js?v=3"></script>
+<script src="config.js?v=4"></script>
 <title>Finanças · Bequinha & Renan</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -140,6 +140,40 @@ header.rolou{border-bottom-color:var(--borda)}
 .prox .v{font-family:var(--mono);font-size:13px;color:var(--txt-2)}
 .tudo-pago{display:flex;align-items:center;gap:10px;color:var(--menta);font-weight:500;font-size:14px;padding:6px 0}
 .tudo-pago svg{width:18px;height:18px;flex:none}
+
+/* próximas faturas (barras por mês) */
+.faturas{grid-column:1/-1;padding:16px 18px 14px}
+.faturas .cab-f{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px;flex-wrap:wrap}
+.faturas h3{margin:0;font-size:13px;font-weight:600;color:var(--txt-2)}
+.filtro-f{display:flex;gap:2px;padding:3px;border-radius:12px;background:var(--vidro);border:1px solid var(--borda)}
+.filtro-f button{padding:5px 11px;border-radius:9px;font-size:12px;font-weight:600;color:var(--txt-3);transition:all .25s var(--mola)}
+.filtro-f button[aria-pressed="true"]{background:var(--txt);color:var(--bg)}
+.barras-f{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;padding:2px 2px 4px;margin:0 -2px}
+.barras-f::-webkit-scrollbar{display:none}
+.col-f{flex:1 0 64px;max-width:110px;display:flex;flex-direction:column;align-items:stretch;gap:6px;padding:8px 6px 8px;border-radius:16px;border:1px solid transparent;background:var(--vidro);transition:border-color .25s,background .25s,transform .3s var(--mola);text-align:center}
+.col-f:hover{border-color:var(--borda-2)}
+.col-f:active{transform:scale(.97)}
+.col-f[aria-pressed="true"]{border-color:var(--menta);background:var(--menta-2);box-shadow:0 0 0 3px var(--menta-2)}
+.col-f .m{font-size:12px;font-weight:600;color:var(--txt-2)}
+.col-f .area{height:110px;display:flex;align-items:flex-end;justify-content:center}
+.col-f .bar{width:22px;border-radius:4px 4px 0 0;background:color-mix(in srgb,var(--menta) 55%,transparent);transform-origin:bottom;animation:sobe .9s var(--mola) both;min-height:2px}
+.col-f[aria-pressed="true"] .bar{background:var(--menta)}
+.col-f .bar.zero{background:var(--borda-2)}
+.col-f .v{font-family:var(--mono);font-size:11.5px;font-weight:500;letter-spacing:-.03em;color:var(--txt-2);white-space:nowrap}
+.col-f[aria-pressed="true"] .v{color:var(--txt);font-weight:600}
+.det-f{display:grid;gap:10px;margin-top:12px;padding-top:12px;border-top:1px solid var(--borda)}
+.det-f .topo-d{display:flex;align-items:baseline;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.det-f .topo-d b{font-size:14px;font-weight:600}
+.det-f .topo-d strong{font-family:var(--mono);font-size:20px;font-weight:600;letter-spacing:-.04em}
+.det-f .var{display:inline-flex;align-items:center;gap:5px;font-size:12.5px;font-weight:600;padding:3px 9px;border-radius:999px}
+.det-f .var.cai{background:var(--menta-2);color:var(--menta)}
+.det-f .var.sobe{background:var(--rosa-2);color:var(--rosa)}
+.det-f .var.igual{background:var(--cinza-2);color:var(--cinza)}
+.det-f .var svg{width:12px;height:12px}
+.det-f .linhas{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:12.5px;color:var(--txt-2)}
+.det-f .linhas span b{font-family:var(--mono);font-weight:500;color:var(--txt)}
+.det-f .lnk{justify-self:start}
+@media (min-width:900px){.faturas{grid-column:span 4}.col-f{max-width:none}.col-f .area{height:130px}}
 
 @media (min-width:900px){
   .bento{grid-template-columns:repeat(4,1fr);grid-auto-rows:minmax(120px,auto);gap:14px}
@@ -465,6 +499,7 @@ function normalizar(d) {
     c.meses.forEach(x => { x.valor = (typeof x.valor === 'number' && !isNaN(x.valor)) ? x.valor : null; x.status = x.status || ''; });
   });
   ['parciais', 'extras', 'cartoes'].forEach(k => (d[k] = d[k] || []).forEach(i => i.valor = Number(i.valor) || 0));
+  d.faturas = (d.faturas || []).map(f => ({ ano: Number(f.ano), mes: f.mes, total: Number(f.total) || 0, porCartao: f.porCartao || {}, porCategoria: f.porCategoria || {} }));
   return d;
 }
 /* ===================== Login (Google) e API ===================== */
@@ -753,7 +788,9 @@ function renderBento() {
         const d = diaVenc(c), vencido = m < passados || (S.d.ano === ANO_HOJE && m === MES_HOJE && d < hojeDia);
         return `<button class="prox" data-abrir="${c.linha}"><div class="d ${vencido ? '' : 'ok'}">${vencido ? 'vencida · ' : ''}dia ${d === 99 ? '—' : d}</div><b>${esc(c.nome)}</b><div class="v">${brl(pendenteConta(c, m))}</div></button>`;
       }).join('')}</div>` : `<div class="tudo-pago">${I.ok} Tudo pago neste mês.</div>`}
-    </div>`;
+    </div>
+    <div class="card faturas ${ent}" ${delay(6)} id="cardFaturas"></div>`;
+  renderFaturas();
 
   const fmtGrande = v => valorGrandeHtml(v);
   contar($('#vSaldo'), r.saldoPrevisto, fmtGrande, 1100);
@@ -764,6 +801,82 @@ function renderBento() {
   const arcosEl = $('#bento .anel').querySelectorAll('circle:not(:first-child)');
   arcosEl.forEach(a => { const f = a.getAttribute('stroke-dasharray'); a.setAttribute('stroke-dasharray', `0 ${C}`); requestAnimationFrame(() => requestAnimationFrame(() => a.setAttribute('stroke-dasharray', f))); });
   $('#bento').querySelectorAll('[data-abrir]').forEach(b => b.onclick = () => abrirConta(S.d.contas.find(c => c.linha == b.dataset.abrir)));
+}
+
+/* ---------- Próximas faturas ---------- */
+// Uma barra por mês, da fatura aberta (mês atual) até o último mês com lançamento de cartão
+function serieFaturas() {
+  const fs = S.d.faturas || [];
+  const inicio = ANO_HOJE * 12 + MES_HOJE;
+  const porChave = {};
+  fs.forEach(f => porChave[f.ano * 12 + S.d.meses.indexOf(f.mes)] = f);
+  const chaves = Object.keys(porChave).map(Number).filter(k => k >= inicio);
+  if (!chaves.length) return [];
+  const fim = Math.max(...chaves), out = [];
+  for (let k = inicio; k <= fim; k++) {
+    const f = porChave[k], idx = k % 12, ano = Math.floor(k / 12);
+    const valor = !f ? 0 : S.filtroFat === 'todos' ? f.total : (f.porCartao[S.filtroFat] || 0);
+    out.push({ k, idx, ano, valor, f });
+  }
+  return out;
+}
+const rotuloMes = (idx, ano) => NOMES_MES[idx].slice(0, 3) + (ano !== ANO_HOJE ? ' ' + String(ano).slice(2) : '');
+const SETA = { sobe: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M6 11l6-6 6 6"/></svg>', cai: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M6 13l6 6 6-6"/></svg>' };
+
+function renderFaturas() {
+  const el = $('#cardFaturas'); if (!el) return;
+  S.filtroFat = S.filtroFat || 'todos';
+  const serie = serieFaturas();
+  const filtros = ['todos', ...S.d.cartoesLista];
+  const cab = `<div class="cab-f"><h3>Próximas faturas</h3><div class="filtro-f" role="group" aria-label="Filtrar por cartão">${filtros.map(c => `<button data-filtro="${c}" aria-pressed="${S.filtroFat === c}">${c === 'todos' ? 'Todos' : c}</button>`).join('')}</div></div>`;
+  if (!serie.length) { el.innerHTML = cab + `<div class="vazio" style="padding:18px 8px">Nenhum lançamento de cartão para os próximos meses.</div>`; ligarFiltros(el); return; }
+  if (!serie.some(x => x.k === S.fatSel)) S.fatSel = serie[0].k;
+  const max = Math.max(1, ...serie.map(x => x.valor));
+  el.innerHTML = cab + `<div class="barras-f" role="group" aria-label="Valor de cada fatura">${serie.map((x, i) => {
+    const h = x.valor > 0 ? Math.max(3, x.valor / max * 100) : 0;
+    const nome = NOMES_MES[x.idx] + ' de ' + x.ano;
+    return `<button class="col-f" data-k="${x.k}" aria-pressed="${x.k === S.fatSel}" title="${nome}: ${brl(x.valor)}" aria-label="Fatura de ${nome}: ${brl(x.valor)}">
+      <span class="m">${rotuloMes(x.idx, x.ano)}</span>
+      <span class="area"><span class="bar ${x.valor ? '' : 'zero'}" style="height:${h}%;animation-delay:${i * 50}ms"></span></span>
+      <span class="v">${brl(x.valor).replace('R$ ', '')}</span></button>`;
+  }).join('')}</div><div class="det-f" id="detFat"></div>`;
+  ligarFiltros(el);
+  el.querySelectorAll('[data-k]').forEach(b => b.onclick = () => {
+    S.fatSel = Number(b.dataset.k);
+    el.querySelectorAll('[data-k]').forEach(o => o.setAttribute('aria-pressed', o === b));
+    renderDetalheFatura(serie);
+  });
+  renderDetalheFatura(serie);
+  const sel = el.querySelector('.col-f[aria-pressed="true"]');
+  if (sel) requestAnimationFrame(() => sel.scrollIntoView({ block: 'nearest', inline: 'nearest' }));
+}
+function ligarFiltros(el) {
+  el.querySelectorAll('[data-filtro]').forEach(b => b.onclick = () => { S.filtroFat = b.dataset.filtro; renderFaturas(); });
+}
+function renderDetalheFatura(serie) {
+  const i = serie.findIndex(x => x.k === S.fatSel), x = serie[i], ant = serie[i - 1];
+  const nome = NOMES_MES[x.idx].toLowerCase() + ' de ' + x.ano;
+  let variacao = '';
+  if (ant) {
+    const dif = x.valor - ant.valor, pct = ant.valor ? Math.abs(dif) / ant.valor * 100 : null;
+    const tipo = Math.abs(dif) < 0.005 ? 'igual' : dif > 0 ? 'sobe' : 'cai';
+    const txt = tipo === 'igual' ? 'igual a ' : (tipo === 'sobe' ? 'mais ' : 'menos ') + brl(Math.abs(dif)) + (pct !== null ? ' (' + pct.toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + '%)' : '') + ' que ';
+    variacao = `<span class="var ${tipo}">${SETA[tipo] || ''}${txt}${NOMES_MES[ant.idx].toLowerCase()}</span>`;
+  }
+  const f = x.f, filtrado = S.filtroFat !== 'todos';
+  const cartoes = f && !filtrado ? Object.entries(f.porCartao).sort((a, b) => b[1] - a[1]).map(([c, v]) => `<span>${esc(c)} <b>${brl(v)}</b></span>`).join('') : '';
+  const cats = f && !filtrado ? Object.entries(f.porCategoria).sort((a, b) => b[1] - a[1]).slice(0, 4).map(([c, v]) => `<span><i style="display:inline-block;width:8px;height:8px;border-radius:3px;margin-right:5px;background:${corCat(c)}"></i>${esc(c)} <b>${brl(v)}</b></span>`).join('') : '';
+  $('#detFat').innerHTML = `
+    <div class="topo-d"><b>Fatura de ${nome}${filtrado ? ' · ' + esc(S.filtroFat) : ''}${x.k === ANO_HOJE * 12 + MES_HOJE ? ' · aberta' : ''}</b><strong>${brl(x.valor)}</strong></div>
+    ${variacao ? `<div>${variacao}</div>` : ''}
+    ${cartoes ? `<div class="linhas">${cartoes}</div>` : ''}
+    ${cats ? `<div class="linhas">${cats}</div>` : ''}
+    <button class="lnk" id="verFat">Ver lançamentos →</button>`;
+  $('#verFat').onclick = async () => {
+    if (x.ano !== S.ano) await trocarAno(x.ano);
+    S.mes = x.idx; render(); trocarAba('cartoes');
+    $('#painel-cartoes').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
 }
 
 /* ---------- Contas ---------- */
