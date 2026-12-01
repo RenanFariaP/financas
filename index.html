@@ -11,7 +11,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
-<script src="config.js?v=5"></script>
+<script src="config.js?v=6"></script>
 <title>Finanças · Bequinha & Renan</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -140,6 +140,24 @@ header.rolou{border-bottom-color:var(--borda)}
 .prox .v{font-family:var(--mono);font-size:13px;color:var(--txt-2)}
 .tudo-pago{display:flex;align-items:center;gap:10px;color:var(--menta);font-weight:500;font-size:14px;padding:6px 0}
 .tudo-pago svg{width:18px;height:18px;flex:none}
+/* parcelamento no lançamento de cartão */
+.modo{position:relative;display:grid;grid-template-columns:1fr 1fr;padding:4px;border-radius:14px;background:var(--vidro);border:1px solid var(--borda)}
+.modo .ind{position:absolute;top:4px;bottom:4px;left:4px;width:calc(50% - 4px);border-radius:10px;background:var(--txt);transition:transform .45s var(--mola)}
+.modo[data-parc="1"] .ind{transform:translateX(100%)}
+.modo button{position:relative;z-index:1;padding:9px 4px;font-size:13px;font-weight:600;color:var(--txt-3);transition:color .3s}
+.modo button[aria-pressed="true"]{color:var(--bg)}
+.legenda-v{font-size:12px;color:var(--txt-3);font-weight:500;text-align:center;margin:-6px 0 -4px}
+.parc-campos{display:grid;gap:10px}
+.parc-campos[hidden]{display:none}
+.passo{display:flex;align-items:center;border:1px solid var(--borda);border-radius:var(--r-sm);background:var(--vidro);min-height:46px;overflow:hidden}
+.passo button{width:44px;align-self:stretch;font-size:20px;font-weight:500;color:var(--txt-2);transition:background .2s}
+.passo button:hover{background:var(--vidro-2)}
+.campo .passo input{flex:1;min-width:0;min-height:0;text-align:center;border:0;border-radius:0;background:none;box-shadow:none;outline:none;font-family:var(--mono);font-weight:600;font-size:16px;padding:0}
+.passo:focus-within{border-color:var(--menta);box-shadow:0 0 0 4px var(--menta-2)}
+@media (max-width:440px){.duas.fat-data{grid-template-columns:1fr}}
+.resumo-parc{font-size:13px;color:var(--txt-2);padding:10px 12px;border-radius:12px;background:var(--menta-2);border:1px solid color-mix(in srgb,var(--menta) 25%,transparent)}
+.resumo-parc b{font-family:var(--mono);font-weight:600;color:var(--txt)}
+.tag.parc{background:var(--vidro-2);color:var(--txt-2);font-family:var(--mono)}
 
 /* próximas faturas (barras por mês) */
 .faturas{grid-column:1/-1;padding:16px 18px 14px}
@@ -1027,11 +1045,17 @@ function renderCartoes() {
   <div class="colunas">
     <div class="fixo">
       <form class="card form" id="formCartao" autocomplete="off">
-        <label class="valor-input"><span>R$</span><input name="v" inputmode="decimal" placeholder="0,00" value="${esc(digitado)}" aria-label="Valor do gasto"></label>
+        <div class="modo" id="modoCompra" data-parc="${S.parcelado ? 1 : 0}" role="group" aria-label="Forma de pagamento"><div class="ind"></div><button type="button" data-modo="0" aria-pressed="${!S.parcelado}">À vista</button><button type="button" data-modo="1" aria-pressed="${!!S.parcelado}">Parcelado</button></div>
+        <label class="valor-input"><span>R$</span><input name="v" inputmode="decimal" placeholder="0,00" value="${esc(digitado)}" aria-label="Valor"></label>
+        <div class="legenda-v" id="legendaValor">${S.parcelado ? 'valor de cada parcela' : 'valor da compra'}</div>
+        <div class="parc-campos" id="parcCampos" ${S.parcelado ? '' : 'hidden'}>
+          <label class="campo"><span>Em quantas vezes</span><div class="passo"><button type="button" data-passo="-1" aria-label="Menos uma parcela">−</button><input name="parcelas" inputmode="numeric" value="${S.nParc || 2}" aria-label="Número de parcelas"><button type="button" data-passo="1" aria-label="Mais uma parcela">+</button></div></label>
+          <div class="resumo-parc" id="resumoParc"></div>
+        </div>
         <div class="plasticos">${d.cartoesLista.map(k => `<button type="button" class="plastico ${k}" data-cartao="${k}" aria-pressed="${S.cartaoSel === k}"><div class="chip-c"></div><span class="nfc">${I.nfc}</span><div><b>${k}</b><br><small>${brl(porCartao[k])}</small></div></button>`).join('')}</div>
         <div><div class="campo"><span>Categoria</span></div><div class="chips">${d.categorias.map(c => `<button type="button" data-cat="${esc(c)}" aria-pressed="${S.catSel === c}"><i style="background:${corCat(c)}"></i>${esc(c)}</button>`).join('')}</div></div>
-        <div class="duas">
-          <label class="campo"><span>Fatura de</span><select name="fatura"></select></label>
+        <div class="duas fat-data">
+          <label class="campo"><span id="rotFatura">${S.parcelado ? '1ª parcela na fatura de' : 'Fatura de'}</span><select name="fatura"></select></label>
           <label class="campo"><span>Data da compra</span><input type="date" name="data" value="${hojeIso()}"></label>
         </div>
         <button class="btn menta" type="submit">Lançar gasto</button>
@@ -1049,7 +1073,7 @@ function renderCartoes() {
       <div class="card lista" style="padding:6px">${itens.length ? itens.map(x => `
         <div class="lanc" data-edit="${x.linha}">
           <div class="av" style="background:color-mix(in srgb,${corCat(x.categoria)} 16%,transparent);color:${corCat(x.categoria)}">${esc(x.categoria.charAt(0))}</div>
-          <div class="t"><b>${esc(x.categoria)}</b><small>${dataBr(x.data)} · ${x.cartao ? esc(x.cartao) : '<span style="color:var(--ambar)">sem cartão</span>'}</small></div>
+          <div class="t"><b>${esc(x.categoria)}${x.parcela ? ` <span class="tag parc">${esc(x.parcela)}</span>` : ''}</b><small>${dataBr(x.data)} · ${x.cartao ? esc(x.cartao) : '<span style="color:var(--ambar)">sem cartão</span>'}</small></div>
           <div class="v">${brl(x.valor)}</div>
           <button class="x" data-rem="${x.linha}" aria-label="Remover">${I.x}</button>
         </div>`).join('') : `<div class="vazio"><div class="ic">${I.cartao}</div><b>Nenhum gasto nesta fatura</b>Lance o primeiro no formulário ao lado.</div>`}</div>
@@ -1073,7 +1097,38 @@ function renderCartoes() {
     f.fatura.innerHTML = ops.map(o => `<option value="${valor(o)}" ${valor(o) === sel ? 'selected' : ''}>${NOMES_MES[o.idx]} de ${o.ano}</option>`).join('');
   };
   montarFaturas();
-  f.data.onchange = montarFaturas;
+  f.data.onchange = () => { montarFaturas(); resumoParcelas(); };
+
+  // Parcelamento: valor da parcela × número de vezes, a partir da fatura escolhida
+  const nParcelas = () => Math.min(48, Math.max(2, parseInt(f.parcelas.value, 10) || 2));
+  const curto = (idx, ano) => NOMES_MES[idx].slice(0, 3).toLowerCase() + '/' + String(ano).slice(2);
+  const faixaParcelas = n => {
+    const [mesF, anoF] = f.fatura.value.split('|');
+    const k0 = Number(anoF) * 12 + d.meses.indexOf(mesF), k1 = k0 + n - 1;
+    return { de: curto(k0 % 12, Math.floor(k0 / 12)), ate: curto(k1 % 12, Math.floor(k1 / 12)) };
+  };
+  function resumoParcelas() {
+    if (!S.parcelado) return;
+    const n = nParcelas(), v = lerValor(f.v.value), fx = faixaParcelas(n);
+    $('#resumoParc').innerHTML = (isNaN(v) || v <= 0)
+      ? `${n}x · de <b>${fx.de}</b> a <b>${fx.ate}</b> — informe o valor da parcela`
+      : `<b>${n}x de ${brl(v)}</b> = <b>${brl(v * n)}</b> · de <b>${fx.de}</b> a <b>${fx.ate}</b>`;
+  }
+  f.querySelectorAll('[data-modo]').forEach(b => b.onclick = () => {
+    S.parcelado = b.dataset.modo === '1';
+    $('#modoCompra').dataset.parc = S.parcelado ? 1 : 0;
+    f.querySelectorAll('[data-modo]').forEach(o => o.setAttribute('aria-pressed', o === b));
+    $('#parcCampos').hidden = !S.parcelado;
+    $('#legendaValor').textContent = S.parcelado ? 'valor de cada parcela' : 'valor da compra';
+    $('#rotFatura').textContent = S.parcelado ? '1ª parcela na fatura de' : 'Fatura de';
+    resumoParcelas();
+  });
+  f.querySelectorAll('[data-passo]').forEach(b => b.onclick = () => { f.parcelas.value = Math.min(48, Math.max(2, nParcelas() + Number(b.dataset.passo))); S.nParc = nParcelas(); resumoParcelas(); });
+  f.parcelas.oninput = () => { S.nParc = nParcelas(); resumoParcelas(); };
+  f.parcelas.onblur = () => { f.parcelas.value = nParcelas(); };
+  f.v.addEventListener('input', resumoParcelas);
+  f.fatura.addEventListener('change', resumoParcelas);
+  resumoParcelas();
   f.querySelectorAll('[data-cartao]').forEach(b => b.onclick = () => { S.cartaoSel = b.dataset.cartao; f.querySelectorAll('[data-cartao]').forEach(o => o.setAttribute('aria-pressed', o === b)); });
   f.querySelectorAll('[data-cat]').forEach(b => b.onclick = () => { S.catSel = b.dataset.cat; f.querySelectorAll('[data-cat]').forEach(o => o.setAttribute('aria-pressed', o === b)); });
   f.onsubmit = async e => {
@@ -1085,7 +1140,9 @@ function renderCartoes() {
     f.v.value = '';
     const [mesFat, anoFat] = f.fatura.value.split('|');
     const nomeFat = NOMES_MES[d.meses.indexOf(mesFat)].toLowerCase() + ' de ' + anoFat;
-    const ok = await acao(`Gasto lançado na fatura de ${nomeFat}`, 'addCartao', { valor: v, cartao: S.cartaoSel, categoria: S.catSel, mes: mesFat, ano: Number(anoFat), data: f.data.value });
+    const n = S.parcelado ? nParcelas() : 1, fx = faixaParcelas(n);
+    const msg = n > 1 ? `Compra em ${n}x de ${brl(v)} lançada (${fx.de} a ${fx.ate})` : `Gasto lançado na fatura de ${nomeFat}`;
+    const ok = await acao(msg, 'addCartao', { valor: v, parcelas: n, cartao: S.cartaoSel, categoria: S.catSel, mes: mesFat, ano: Number(anoFat), data: f.data.value });
     const nf = $('#formCartao');
     if (nf) { if (!ok) nf.v.value = fmtInput(v); const nb = nf.querySelector('[type=submit]'); nb.disabled = false; nb.textContent = 'Lançar gasto'; nf.v.focus(); }
   };
