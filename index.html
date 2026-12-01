@@ -11,7 +11,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
-<script src="config.js?v=2"></script>
+<script src="config.js?v=3"></script>
 <title>Finanças · Bequinha & Renan</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -916,7 +916,7 @@ function renderCartoes() {
         <div class="plasticos">${d.cartoesLista.map(k => `<button type="button" class="plastico ${k}" data-cartao="${k}" aria-pressed="${S.cartaoSel === k}"><div class="chip-c"></div><span class="nfc">${I.nfc}</span><div><b>${k}</b><br><small>${brl(porCartao[k])}</small></div></button>`).join('')}</div>
         <div><div class="campo"><span>Categoria</span></div><div class="chips">${d.categorias.map(c => `<button type="button" data-cat="${esc(c)}" aria-pressed="${S.catSel === c}"><i style="background:${corCat(c)}"></i>${esc(c)}</button>`).join('')}</div></div>
         <div class="duas">
-          <label class="campo"><span>Fatura de</span><select name="mes">${d.meses.map((x, i) => `<option value="${x}" ${i === m ? 'selected' : ''}>${NOMES_MES[i]}</option>`).join('')}</select></label>
+          <label class="campo"><span>Fatura de</span><select name="fatura"></select></label>
           <label class="campo"><span>Data da compra</span><input type="date" name="data" value="${hojeIso()}"></label>
         </div>
         <button class="btn menta" type="submit">Lançar gasto</button>
@@ -942,6 +942,23 @@ function renderCartoes() {
   </div>`;
 
   const f = $('#formCartao');
+  // "Fatura de": só o mês atual (ou o da compra, se for depois) e os 11 seguintes, já com o ano certo
+  const montarFaturas = () => {
+    const anterior = f.fatura.value;
+    const hoje = new Date(), compra = f.data.value ? new Date(f.data.value + 'T12:00:00') : hoje;
+    const inicio = compra > hoje ? compra : hoje;
+    const ops = [];
+    for (let k = 0; k < 12; k++) {
+      const dt = new Date(inicio.getFullYear(), inicio.getMonth() + k, 1);
+      ops.push({ idx: dt.getMonth(), ano: dt.getFullYear() });
+    }
+    const valor = o => d.meses[o.idx] + '|' + o.ano;
+    const preferido = anterior || (d.meses[m] + '|' + d.ano);
+    const sel = ops.some(o => valor(o) === preferido) ? preferido : valor(ops[0]);
+    f.fatura.innerHTML = ops.map(o => `<option value="${valor(o)}" ${valor(o) === sel ? 'selected' : ''}>${NOMES_MES[o.idx]} de ${o.ano}</option>`).join('');
+  };
+  montarFaturas();
+  f.data.onchange = montarFaturas;
   f.querySelectorAll('[data-cartao]').forEach(b => b.onclick = () => { S.cartaoSel = b.dataset.cartao; f.querySelectorAll('[data-cartao]').forEach(o => o.setAttribute('aria-pressed', o === b)); });
   f.querySelectorAll('[data-cat]').forEach(b => b.onclick = () => { S.catSel = b.dataset.cat; f.querySelectorAll('[data-cat]').forEach(o => o.setAttribute('aria-pressed', o === b)); });
   f.onsubmit = async e => {
@@ -951,7 +968,9 @@ function renderCartoes() {
     if (!S.catSel) { toast('Escolha a categoria', true); return; }
     const btn = f.querySelector('[type=submit]'); btn.disabled = true; btn.innerHTML = '<span class="spin"></span>';
     f.v.value = '';
-    const ok = await acao('Gasto lançado', 'addCartao', { valor: v, cartao: S.cartaoSel, categoria: S.catSel, mes: f.mes.value, data: f.data.value });
+    const [mesFat, anoFat] = f.fatura.value.split('|');
+    const nomeFat = NOMES_MES[d.meses.indexOf(mesFat)].toLowerCase() + ' de ' + anoFat;
+    const ok = await acao(`Gasto lançado na fatura de ${nomeFat}`, 'addCartao', { valor: v, cartao: S.cartaoSel, categoria: S.catSel, mes: mesFat, ano: Number(anoFat), data: f.data.value });
     const nf = $('#formCartao');
     if (nf) { if (!ok) nf.v.value = fmtInput(v); const nb = nf.querySelector('[type=submit]'); nb.disabled = false; nb.textContent = 'Lançar gasto'; nf.v.focus(); }
   };
