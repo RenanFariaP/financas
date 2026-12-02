@@ -11,7 +11,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
-<script src="config.js?v=10"></script>
+<script src="config.js?v=11"></script>
 <title>Finanças · Bequinha & Renan</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -699,6 +699,14 @@ function abrirFolha(html, aoEnviar, aoMontar) {
 }
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('#fundo').hidden) $('#fundo').click(); });
 
+// Valor como na maquininha: os dígitos entram pelos centavos (500 -> 5,00 · 50000 -> 500,00).
+// Roda na captura, antes dos outros "input", para que todos já leiam o valor formatado.
+function mascararValor(el) {
+  const dig = el.value.replace(/\D/g, '').replace(/^0+/, '').slice(0, 11);
+  el.value = dig ? (Number(dig) / 100).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '';
+}
+document.addEventListener('input', e => { if (e.target.matches && e.target.matches('.valor-input input')) mascararValor(e.target); }, true);
+
 /* ===================== Cálculos (mesma lógica da planilha) ===================== */
 function totalConta(c, m) { const x = c.meses[m]; if (x.status === 'ISENTO') return 0; return x.valor !== null ? x.valor : c.base; }
 function parcialConta(c, m) { const mes = S.d.meses[m]; return S.d.parciais.filter(p => p.mes === mes && p.despesa === c.nome).reduce((a, p) => a + p.valor, 0); }
@@ -1017,7 +1025,7 @@ function editarValor(c) {
   abrirFolha(`<form>
     <h3>${esc(c.nome)}</h3><div class="sub">Valor de ${NOMES_MES[m].toLowerCase()} · vazio usa o valor fixo (${brl(c.base)})</div>
     <div class="corpo">
-      <label class="valor-input"><span>R$</span><input name="v" inputmode="decimal" placeholder="${fmtInput(c.base)}" value="${fmtInput(x.valor)}" autofocus></label>
+      <label class="valor-input"><span>R$</span><input name="v" inputmode="numeric" placeholder="${fmtInput(c.base)}" value="${fmtInput(x.valor)}" autofocus></label>
       ${c.baseAutomatica ? '' : `<label style="display:flex;gap:10px;align-items:center;font-size:14px;color:var(--txt-2)"><input type="checkbox" name="base" style="width:18px;height:18px;accent-color:var(--menta)"> Usar como novo valor fixo</label>`}
       <div class="acoes"><button type="button" class="btn sec" data-fechar>Cancelar</button><button type="submit" class="btn menta">Salvar</button></div>
     </div></form>`, async fd => {
@@ -1035,7 +1043,7 @@ function addParcial(c) {
   abrirFolha(`<form>
     <h3>Pagamento parcial</h3><div class="sub">${esc(c.nome)} · ${NOMES_MES[m].toLowerCase()} · faltam ${brl(pendenteConta(c, m))}</div>
     <div class="corpo">
-      <label class="valor-input"><span>R$</span><input name="v" inputmode="decimal" placeholder="0,00" autofocus></label>
+      <label class="valor-input"><span>R$</span><input name="v" inputmode="numeric" placeholder="0,00" autofocus></label>
       <label class="campo"><span>Descrição (opcional)</span><input name="desc" list="sugDesc" placeholder="${c.nome.toLowerCase().includes('cart') ? 'ex.: ITAU' : 'ex.: primeira parte'}"></label>
       <datalist id="sugDesc">${S.d.cartoesLista.map(x => `<option value="${x}">`).join('')}</datalist>
       <div class="acoes"><button type="button" class="btn sec" data-fechar>Cancelar</button><button type="submit" class="btn menta">Registrar</button></div>
@@ -1075,7 +1083,7 @@ function renderCartoes() {
     <div class="fixo">
       <form class="card form" id="formCartao" autocomplete="off">
         <div class="modo" id="modoCompra" data-parc="${S.parcelado ? 1 : 0}" role="group" aria-label="Forma de pagamento"><div class="ind"></div><button type="button" data-modo="0" aria-pressed="${!S.parcelado}">À vista</button><button type="button" data-modo="1" aria-pressed="${!!S.parcelado}">Parcelado</button></div>
-        <label class="valor-input"><span>R$</span><input name="v" inputmode="decimal" placeholder="0,00" value="${esc(digitado)}" aria-label="Valor"></label>
+        <label class="valor-input"><span>R$</span><input name="v" inputmode="numeric" placeholder="0,00" value="${esc(digitado)}" aria-label="Valor"></label>
         <div class="legenda-v" id="legendaValor">${S.parcelado ? 'valor de cada parcela' : 'valor da compra'}</div>
         <div class="parc-campos" id="parcCampos" ${S.parcelado ? '' : 'hidden'}>
           <label class="campo"><span>Em quantas vezes</span><div class="passo"><button type="button" data-passo="-1" aria-label="Menos uma parcela">−</button><input name="parcelas" inputmode="numeric" value="${S.nParc || 2}" aria-label="Número de parcelas"><button type="button" data-passo="1" aria-label="Mais uma parcela">+</button></div></label>
@@ -1103,7 +1111,7 @@ function renderCartoes() {
       <div class="card lista" style="padding:6px">${itens.length ? itens.map(x => `
         <div class="lanc" data-edit="${x.linha}">
           <div class="av" style="background:color-mix(in srgb,${corCat(x.categoria)} 16%,transparent);color:${corCat(x.categoria)}">${esc(x.categoria.charAt(0))}</div>
-          <div class="t"><b>${esc(x.descricao || x.categoria)}${x.parcela ? ` <span class="tag parc">${esc(x.parcela)}</span>` : ''}</b><small>${x.descricao ? esc(x.categoria) + ' · ' : ''}${dataBr(x.data)} · ${x.cartao ? esc(x.cartao) : '<span style="color:var(--ambar)">sem cartão</span>'}</small></div>
+          <div class="t"><b>${esc(x.descricao || x.categoria)}${x.parcela ? ` <span class="tag parc">${esc(x.parcela)}</span>` : ''}</b><small>${x.descricao ? esc(x.categoria) + ' · ' : ''}${dataBr(x.data)} · ${x.cartao ? esc(x.cartao) : '<span style="color:var(--ambar)">sem cartão</span>'}${x.autor ? ' · por ' + esc(x.autor) : ''}</small></div>
           <div class="v">${brl(x.valor)}</div>
           <button class="x" data-rem="${x.linha}" aria-label="Remover">${I.x}</button>
         </div>`).join('') : `<div class="vazio"><div class="ic">${I.cartao}</div><b>Nenhum gasto nesta fatura</b>Lance o primeiro no formulário ao lado.</div>`}</div>
@@ -1191,9 +1199,9 @@ function renderCartoes() {
 function editarCartao(it) {
   const d = S.d;
   abrirFolha(`<form>
-    <h3>Editar gasto</h3><div class="sub">${esc(it.descricao || it.categoria)}${it.parcela ? ' · parcela ' + esc(it.parcela) : ''} · ${dataBr(it.data)}</div>
+    <h3>Editar gasto</h3><div class="sub">${esc(it.descricao || it.categoria)}${it.parcela ? ' · parcela ' + esc(it.parcela) : ''} · ${dataBr(it.data)}${it.autor ? ' · lançado por ' + esc(it.autor) : ''}</div>
     <div class="corpo">
-      <label class="valor-input"><span>R$</span><input name="v" inputmode="decimal" value="${fmtInput(it.valor)}"></label>
+      <label class="valor-input"><span>R$</span><input name="v" inputmode="numeric" value="${fmtInput(it.valor)}"></label>
       <label class="campo"><span>Descrição</span><input name="desc" maxlength="20" placeholder="ex.: Coleira com airtag" value="${esc(it.descricao || '')}" autocomplete="off"></label>
       <div class="duas">
         <label class="campo"><span>Cartão</span><select name="cartao"><option value="">—</option>${d.cartoesLista.map(k => `<option ${it.cartao === k ? 'selected' : ''}>${k}</option>`).join('')}</select></label>
@@ -1220,7 +1228,7 @@ function renderEntradas() {
     <div class="fixo">
       <form class="card form" id="formExtra" autocomplete="off">
         <div class="campo"><span>Nova entrada extra</span></div>
-        <label class="valor-input"><span>R$</span><input name="v" inputmode="decimal" placeholder="0,00" aria-label="Valor"></label>
+        <label class="valor-input"><span>R$</span><input name="v" inputmode="numeric" placeholder="0,00" aria-label="Valor"></label>
         <label class="campo"><span>Descrição</span><input name="desc" list="sugExtra" placeholder="13º, férias, PLR…"></label>
         <datalist id="sugExtra"><option value="13º salário — 1ª parcela"><option value="13º salário — 2ª parcela"><option value="Férias"><option value="PLR"><option value="Restituição IR"></datalist>
         <label class="campo"><span>Mês</span><select name="mes">${d.meses.map((x, i) => `<option value="${x}" ${i === m ? 'selected' : ''}>${NOMES_MES[i]}</option>`).join('')}</select></label>
@@ -1234,7 +1242,7 @@ function renderEntradas() {
     </div>
   </div>`;
   $('#btnSalario').onclick = () => abrirFolha(`<form><h3>Salário mensal</h3><div class="sub">Vale para todos os meses. Valores pontuais entram como entrada extra.</div>
-      <div class="corpo"><label class="valor-input"><span>R$</span><input name="v" inputmode="decimal" value="${fmtInput(d.receitaBase)}" autofocus></label>
+      <div class="corpo"><label class="valor-input"><span>R$</span><input name="v" inputmode="numeric" value="${fmtInput(d.receitaBase)}" autofocus></label>
       <div class="acoes"><button type="button" class="btn sec" data-fechar>Cancelar</button><button type="submit" class="btn menta">Salvar</button></div></div></form>`,
     async fd => { const v = lerValor(fd.get('v')); if (isNaN(v) || v < 0) { toast('Valor inválido', true); return false; } return acao('Salário atualizado', 'setReceita', v); });
   const f = $('#formExtra');
