@@ -11,7 +11,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
-<script src="config.js?v=14"></script>
+<script src="config.js?v=15"></script>
 <title>Finanças · Bequinha & Renan</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -166,6 +166,13 @@ header.rolou{border-bottom-color:var(--borda)}
 button.filtro-m{font:inherit;color:inherit;text-align:left;cursor:pointer;transition:border-color .2s,background .2s}
 button.filtro-m[aria-pressed="true"]{border-color:color-mix(in srgb,var(--menta) 55%,transparent);background:color-mix(in srgb,var(--menta) 8%,var(--vidro))}
 .dica-filtro{font-size:12px;color:var(--txt-3);margin:8px 2px 0}
+@media (max-width:440px){#sync span{display:none}#sync{padding:0;width:34px;justify-content:center}.topo{gap:8px}}
+#btnAvisos{position:relative}
+#btnAvisos .pt-av{position:absolute;top:7px;right:8px;width:7px;height:7px;border-radius:50%;background:var(--menta);box-shadow:0 0 0 2px var(--fundo, #0b0d0c);opacity:0;transition:opacity .2s}
+#btnAvisos.on .pt-av{opacity:1}
+#btnAvisos svg{width:19px;height:19px}
+.lista-av{margin:4px 0 14px;padding-left:18px;color:var(--txt-2);font-size:14px;line-height:1.5}
+.lista-av li{margin:4px 0}
 .tag.deb{background:color-mix(in srgb,var(--azul) 16%,transparent);color:var(--azul)}
 .modo[hidden],[id="campoFatura"][hidden]{display:none}
 .dica-tipo{font-size:12px;color:var(--txt-3);text-align:center;margin:-6px 0 -2px}
@@ -457,6 +464,7 @@ section.painel.ativo{display:block;animation:troca .5s var(--mola)}
     <div class="topo">
       <div class="logo"><div class="mk">B·R</div><div><b>Finanças da casa</b><small>Bequinha &amp; Renan</small></div></div>
       <div class="status-sync" id="sync"><i></i><span>Sincronizado</span></div>
+      <button class="icone-btn" id="btnAvisos" aria-label="Notificações"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/></svg><i class="pt-av"></i></button>
       <button class="icone-btn" id="btnTema" aria-label="Alternar tema"></button>
     </div>
     <div class="meses-wrap"><label class="ano-sel" title="Ano"><select id="anoSel" aria-label="Ano"></select><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg></label><div class="meses" id="meses" role="tablist" aria-label="Mês"><div class="ind" id="mesInd"></div></div></div>
@@ -1479,6 +1487,91 @@ function renderAno() {
 }
 
 /* ===================== Navegação ===================== */
+/* ---------- Notificações (Web Push) ---------- */
+const pushSuportado = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+const ehIOS = () => /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const instalado = () => window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+function chaveParaBytes(b64) {
+  const s = (b64 + '='.repeat((4 - b64.length % 4) % 4)).replace(/-/g, '+').replace(/_/g, '/');
+  return Uint8Array.from(atob(s), c => c.charCodeAt(0));
+}
+async function inscricaoAtual() {
+  if (!pushSuportado()) return null;
+  try { const reg = await navigator.serviceWorker.ready; return await reg.pushManager.getSubscription(); } catch (e) { return null; }
+}
+async function marcarSino() {
+  const sub = await inscricaoAtual();
+  $('#btnAvisos').classList.toggle('on', !!sub && Notification.permission === 'granted');
+}
+function nomeAparelho() {
+  const u = navigator.userAgent;
+  return /iPhone/.test(u) ? 'iPhone' : /iPad/.test(u) ? 'iPad' : /Android/.test(u) ? 'Android' : /Mac/.test(u) ? 'Mac' : /Windows/.test(u) ? 'Windows' : 'Navegador';
+}
+async function abrirAvisos() {
+  const lista = '<ul class="lista-av"><li><b>Lançamentos</b> da outra pessoa: crédito, débito, assinaturas e entradas extras</li><li><b>Contas pagas</b> (inteiras ou em parte)</li><li><b>Vencimentos</b>: todo dia às 9h, contas que vencem hoje ou amanhã e as atrasadas</li></ul>';
+  if (!pushSuportado() || (ehIOS() && !instalado())) {
+    abrirFolha(`<div><h3>Notificações</h3><div class="sub">${ehIOS() && !instalado()
+      ? 'No iPhone, as notificações só funcionam com o app instalado. Toque em <b>Compartilhar</b> → <b>Adicionar à Tela de Início</b>, abra o app pelo ícone e volte aqui.'
+      : 'Este navegador não aceita notificações. Use o app instalado no celular.'}</div>${lista}
+      <div class="acoes"><button type="button" class="btn sec" data-fechar>Fechar</button></div></div>`);
+    return;
+  }
+  const sub = await inscricaoAtual(), ativo = !!sub && Notification.permission === 'granted';
+  const negado = Notification.permission === 'denied';
+  abrirFolha(`<div><h3>Notificações</h3>
+    <div class="sub">${ativo ? '<b style="color:var(--menta)">Ativas neste aparelho.</b> Você recebe:' : negado ? 'As notificações deste app estão <b>bloqueadas</b>. Libere em Ajustes → Notificações → Finanças e volte aqui.' : 'Ative para receber neste aparelho:'}</div>
+    ${lista}
+    <div class="acoes">${ativo
+      ? '<button type="button" class="btn sec" id="avDesativar">Desativar</button><button type="button" class="btn menta" id="avTestar">Enviar teste</button>'
+      : `<button type="button" class="btn sec" data-fechar>Agora não</button><button type="button" class="btn menta" id="avAtivar" ${negado ? 'disabled' : ''}>Ativar neste aparelho</button>`}</div></div>`,
+    null, (sh, fechar) => {
+      const ocupado = (b, sim) => { b.disabled = sim; if (sim) { b.dataset.t = b.innerHTML; b.innerHTML = '<span class="spin"></span>'; } else b.innerHTML = b.dataset.t; };
+      const bA = sh.querySelector('#avAtivar'), bT = sh.querySelector('#avTestar'), bD = sh.querySelector('#avDesativar');
+      if (bA) bA.onclick = async () => {
+        ocupado(bA, true);
+        try {
+          const perm = await Notification.requestPermission(); // precisa vir direto do toque (iPhone)
+          if (perm !== 'granted') { toast('Permissão negada. Libere em Ajustes → Notificações.', true); ocupado(bA, false); return; }
+          if (!S.d.pushChave) throw new Error('Servidor sem chave de notificação.');
+          const reg = await navigator.serviceWorker.ready;
+          let s = await reg.pushManager.getSubscription();
+          if (!s) s = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: chaveParaBytes(S.d.pushChave) });
+          const ok = await acao('Notificações ativadas', 'salvarPush', { ...s.toJSON(), aparelho: nomeAparelho() });
+          if (!ok) { ocupado(bA, false); return; }
+          try { localStorage.setItem('pushEndpoint', s.endpoint); } catch (e) {}
+          fechar(); marcarSino();
+        } catch (e) { toast('Não foi possível ativar: ' + ((e && e.message) || e), true); ocupado(bA, false); }
+      };
+      if (bT) bT.onclick = async () => { ocupado(bT, true); await acao('Teste enviado · deve chegar em instantes', 'testarPush'); ocupado(bT, false); };
+      if (bD) bD.onclick = async () => {
+        ocupado(bD, true);
+        const s = await inscricaoAtual();
+        if (s) { await acao('Notificações desativadas neste aparelho', 'removerPush', s.endpoint); try { await s.unsubscribe(); localStorage.removeItem('pushEndpoint'); } catch (e) {} }
+        fechar(); marcarSino();
+      };
+    });
+}
+$('#btnAvisos').onclick = abrirAvisos;
+marcarSino();
+// Aparelho com inscrição renovada pelo sistema: reenvia ao servidor (sem perguntar nada)
+(async () => {
+  try {
+    const s = await inscricaoAtual();
+    if (!s || Notification.permission !== 'granted') return;
+    const chave = localStorage.getItem('pushEndpoint');
+    if (chave === s.endpoint) return;
+    const esperar = () => new Promise(r => { const t = setInterval(() => { if (S.d) { clearInterval(t); r(); } }, 500); });
+    await esperar();
+    if (await acao(null, 'salvarPush', { ...s.toJSON(), aparelho: nomeAparelho() })) localStorage.setItem('pushEndpoint', s.endpoint);
+  } catch (e) {}
+})();
+// Tocou na notificação: abre a aba certa
+const abaDaUrl = new URLSearchParams(location.search).get('aba');
+if (['contas', 'cartoes', 'entradas', 'ano'].includes(abaDaUrl)) S.aba = abaDaUrl;
+if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', e => {
+  if (e.data && e.data.aba && S.d) { trocarAba(e.data.aba); carregar(true); }
+});
+
 function trocarAba(aba) {
   S.aba = aba;
   document.querySelectorAll('nav.abas button').forEach(b => b.setAttribute('aria-selected', b.dataset.aba === aba));
