@@ -11,7 +11,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
-<script src="config.js?v=12"></script>
+<script src="config.js?v=13"></script>
 <title>Finanças · Bequinha & Renan</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -160,6 +160,8 @@ header.rolou{border-bottom-color:var(--borda)}
 .campo-desc{position:relative}
 .campo-desc .cont{position:absolute;right:4px;top:0;font-family:var(--mono);font-size:11px;color:var(--txt-3);pointer-events:none}
 .campo-desc .cont.cheio{color:var(--ambar)}
+.info-fech{display:block;margin-top:6px;font-size:12px;color:var(--txt-3);line-height:1.4}
+.link-fech{background:none;border:0;padding:0;font:inherit;color:var(--menta);text-decoration:underline;cursor:pointer}
 .tag.deb{background:color-mix(in srgb,var(--azul) 16%,transparent);color:var(--azul)}
 .modo[hidden],[id="campoFatura"][hidden]{display:none}
 .dica-tipo{font-size:12px;color:var(--txt-3);text-align:center;margin:-6px 0 -2px}
@@ -545,6 +547,7 @@ function normalizar(d) {
   });
   ['parciais', 'extras', 'cartoes'].forEach(k => (d[k] = d[k] || []).forEach(i => i.valor = Number(i.valor) || 0));
   d.despesasMes = (d.despesasMes || []).map(x => ({ ano: Number(x.ano), mes: x.mes, total: Number(x.total) || 0, contas: (x.contas || []).map(c => ({ nome: c.nome, valor: Number(c.valor) || 0, cartao: !!c.cartao })) }));
+  d.configCartoes = d.configCartoes || {};
   d.debitos = (d.debitos || []).map(x => ({ ...x, valor: Number(x.valor) || 0 }));
   d.debitosMes = (d.debitosMes || []).map(x => ({ ano: Number(x.ano), mes: x.mes, total: Number(x.total) || 0 }));
   d.faturas = (d.faturas || []).map(f => ({ ano: Number(f.ano), mes: f.mes, total: Number(f.total) || 0, porCartao: f.porCartao || {}, porCategoria: f.porCategoria || {} }));
@@ -1077,6 +1080,45 @@ function confirmar(titulo, texto, fn) {
 }
 
 /* ---------- Cartões ---------- */
+// Em qual fatura (mês em que é paga) cai uma compra no crédito, pelo fechamento/vencimento do cartão.
+// Compra até o dia do fechamento entra na fatura que fecha naquele mês; depois, na do mês seguinte.
+// Se o vencimento é num dia menor ou igual ao fechamento, a fatura é paga no mês seguinte ao fechamento.
+function faturaDaCompra(iso, cartao) {
+  const cfg = (S.d.configCartoes || {})[cartao];
+  if (!cfg) return null;
+  const dt = iso ? new Date(iso + 'T12:00:00') : new Date();
+  const ultimoDia = new Date(dt.getFullYear(), dt.getMonth() + 1, 0).getDate();
+  let k = dt.getFullYear() * 12 + dt.getMonth();
+  if (dt.getDate() > Math.min(cfg.fechamento, ultimoDia)) k++;
+  if (cfg.vencimento <= cfg.fechamento) k++;
+  return { idx: k % 12, ano: Math.floor(k / 12), cfg };
+}
+const diaTxt = n => n >= 31 ? 'último dia' : 'dia ' + n;
+
+function editarConfigCartoes() {
+  const d = S.d, c = d.configCartoes || {};
+  abrirFolha(`<form>
+    <h3>Fechamento e vencimento</h3><div class="sub">Usado para saber em qual fatura cai cada compra no crédito</div>
+    <div class="corpo">
+      ${d.cartoesLista.map(k => `<div class="campo"><span><b>${k}</b></span></div>
+      <div class="duas">
+        <label class="campo"><span>Fecha no dia</span><input name="f_${k}" inputmode="numeric" maxlength="2" value="${c[k] ? c[k].fechamento : ''}" placeholder="ex.: 5"></label>
+        <label class="campo"><span>Vence no dia</span><input name="v_${k}" inputmode="numeric" maxlength="2" value="${c[k] ? c[k].vencimento : ''}" placeholder="ex.: 10"></label>
+      </div>`).join('')}
+      <div class="dica" style="margin:0">Use 31 para "último dia do mês". Ex.: fecha dia 5 e vence dia 10 → compra no dia 4/12 cai na fatura de dezembro; no dia 6/12, na de janeiro.</div>
+      <div class="acoes"><button type="button" class="btn sec" data-fechar>Cancelar</button><button type="submit" class="btn menta">Salvar</button></div>
+    </div></form>`, async fd => {
+    const mapa = {};
+    for (const k of d.cartoesLista) {
+      const f = parseInt(fd.get('f_' + k), 10), v = parseInt(fd.get('v_' + k), 10);
+      if (isNaN(f) && isNaN(v)) continue;
+      if (!(f >= 1 && f <= 31) || !(v >= 1 && v <= 31)) { toast(`${k}: informe dias entre 1 e 31`, true); return false; }
+      mapa[k] = { fechamento: f, vencimento: v };
+    }
+    return acao('Datas dos cartões salvas', 'setConfigCartoes', mapa);
+  });
+}
+
 function renderCartoes() {
   const d = S.d, m = S.mes, mes = d.meses[m];
   const itens = d.cartoes.filter(x => x.mes === mes).sort((a, b) => (b.data || '').localeCompare(a.data || '') || b.linha - a.linha);
@@ -1113,7 +1155,7 @@ function renderCartoes() {
         <div class="plasticos">${d.cartoesLista.map(k => `<button type="button" class="plastico ${k}" data-cartao="${k}" aria-pressed="${S.cartaoSel === k}"><div class="chip-c"></div><span class="nfc">${I.nfc}</span><div><b>${k}</b><br><small data-cred="${brl(porCartao[k])}" data-deb="${brl(porContaDeb[k])}">${brl(deb ? porContaDeb[k] : porCartao[k])}</small></div></button>`).join('')}</div>
         <div><div class="campo"><span>Categoria</span></div><div class="chips">${d.categorias.map(c => `<button type="button" data-cat="${esc(c)}" aria-pressed="${S.catSel === c}"><i style="background:${corCat(c)}"></i>${esc(c)}</button>`).join('')}</div></div>
         <div class="duas fat-data">
-          <label class="campo" id="campoFatura" ${deb ? 'hidden' : ''}><span id="rotFatura">${S.parcelado ? '1ª parcela na fatura de' : 'Fatura de'}</span><select name="fatura"></select></label>
+          <label class="campo" id="campoFatura" ${deb ? 'hidden' : ''}><span id="rotFatura">${S.parcelado ? '1ª parcela na fatura de' : 'Fatura de'}</span><select name="fatura"></select><small class="info-fech" id="infoFech"></small></label>
           <label class="campo"><span id="rotData">${deb ? 'Data do gasto' : 'Data da compra'}</span><input type="date" name="data" value="${hojeIso()}"></label>
         </div>
         <button class="btn menta" type="submit">${deb ? 'Lançar no débito' : 'Lançar gasto'}</button>
@@ -1148,8 +1190,14 @@ function renderCartoes() {
 
   const f = $('#formCartao');
   // "Fatura de": só o mês atual (ou o da compra, se for depois) e os 11 seguintes, já com o ano certo
-  const montarFaturas = () => {
+  const montarFaturas = (recalcular = true) => {
     const anterior = f.fatura.value;
+    const auto = faturaDaCompra(f.data.value, S.cartaoSel);
+    const cfgSel = (d.configCartoes || {})[S.cartaoSel];
+    const info = $('#infoFech');
+    if (info) info.innerHTML = cfgSel
+      ? `${esc(S.cartaoSel)}: fecha ${diaTxt(cfgSel.fechamento)}, vence dia ${cfgSel.vencimento} · <button type="button" class="link-fech" data-config-cartoes>alterar</button>`
+      : `<button type="button" class="link-fech" data-config-cartoes>Definir fechamento e vencimento do ${esc(S.cartaoSel)}</button>`;
     const hoje = new Date(), compra = f.data.value ? new Date(f.data.value + 'T12:00:00') : hoje;
     const inicio = compra > hoje ? compra : hoje;
     const ops = [];
@@ -1158,9 +1206,11 @@ function renderCartoes() {
       ops.push({ idx: dt.getMonth(), ano: dt.getFullYear() });
     }
     const valor = o => d.meses[o.idx] + '|' + o.ano;
-    const preferido = anterior || (d.meses[m] + '|' + d.ano);
+    const preferido = (recalcular && auto) ? d.meses[auto.idx] + '|' + auto.ano : (anterior || (d.meses[m] + '|' + d.ano));
     const sel = ops.some(o => valor(o) === preferido) ? preferido : valor(ops[0]);
-    f.fatura.innerHTML = ops.map(o => `<option value="${valor(o)}" ${valor(o) === sel ? 'selected' : ''}>${NOMES_MES[o.idx]} de ${o.ano}</option>`).join('');
+    const ehAuto = o => auto && o.idx === auto.idx && o.ano === auto.ano;
+    f.fatura.innerHTML = ops.map(o => `<option value="${valor(o)}" ${valor(o) === sel ? 'selected' : ''}>${NOMES_MES[o.idx]} de ${o.ano}${ehAuto(o) ? ' · pela data' : ''}</option>`).join('');
+    const bt = f.querySelector('[data-config-cartoes]'); if (bt) bt.onclick = editarConfigCartoes;
   };
   montarFaturas();
   f.data.onchange = () => { montarFaturas(); resumoParcelas(); };
@@ -1212,7 +1262,7 @@ function renderCartoes() {
   f.desc.oninput = () => { contDesc.textContent = f.desc.value.length + '/20'; contDesc.classList.toggle('cheio', f.desc.value.length >= 20); };
   f.fatura.addEventListener('change', resumoParcelas);
   resumoParcelas();
-  f.querySelectorAll('[data-cartao]').forEach(b => b.onclick = () => { S.cartaoSel = b.dataset.cartao; f.querySelectorAll('[data-cartao]').forEach(o => o.setAttribute('aria-pressed', o === b)); });
+  f.querySelectorAll('[data-cartao]').forEach(b => b.onclick = () => { S.cartaoSel = b.dataset.cartao; f.querySelectorAll('[data-cartao]').forEach(o => o.setAttribute('aria-pressed', o === b)); if (!S.debito) { montarFaturas(); resumoParcelas(); } });
   f.querySelectorAll('[data-cat]').forEach(b => b.onclick = () => { S.catSel = b.dataset.cat; f.querySelectorAll('[data-cat]').forEach(o => o.setAttribute('aria-pressed', o === b)); });
   f.onsubmit = async e => {
     e.preventDefault();
