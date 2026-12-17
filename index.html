@@ -11,7 +11,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
-<script src="config.js?v=15"></script>
+<script src="config.js?v=16"></script>
 <title>Finanças · Bequinha & Renan</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -758,21 +758,46 @@ function totalConta(c, m) { const x = c.meses[m]; if (x.status === 'ISENTO') ret
 function parcialConta(c, m) { const mes = S.d.meses[m]; return S.d.parciais.filter(p => p.mes === mes && p.despesa === c.nome).reduce((a, p) => a + p.valor, 0); }
 function pendenteConta(c, m) { const st = c.meses[m].status; if (st === 'PAGO' || st === 'ISENTO') return 0; return Math.max(0, totalConta(c, m) - parcialConta(c, m)); }
 function pagoConta(c, m) { const st = c.meses[m].status; if (st === 'PAGO') return totalConta(c, m); if (st === 'ISENTO') return 0; return Math.min(totalConta(c, m), parcialConta(c, m)); }
+// Receita, contas e débito de um mês (base para a sobra que passa de um mês para o outro)
+function baseMes(j) {
+  const d = S.d, mes = d.meses[j];
+  const receita = d.receitaBase + d.extras.filter(e => e.mes === mes).reduce((a, e) => a + e.valor, 0);
+  const despesas = d.contas.reduce((a, c) => a + totalConta(c, j), 0);
+  const debito = (d.debitos || []).filter(x => x.mes === mes).reduce((a, x) => a + x.valor, 0);
+  return { receita, despesas, debito };
+}
+// Sobra que vem do mês anterior. Começa a contar no mês definido na planilha (Página1!X4, hoje dez/2026);
+// em janeiro, vem a sobra acumulada do ano anterior (calculada pela planilha).
+function sobraAnterior(m) {
+  const d = S.d, sa = d.saldoAnt || {}, ini = Number(sa.inicio) || 0, k = d.ano * 12 + m;
+  if (!ini || k <= ini) return 0;
+  let acc = d.ano * 12 > ini ? Number(sa.sobra) || 0 : 0;
+  for (let j = 0; j < m; j++) if (d.ano * 12 + j >= ini) { const b = baseMes(j); acc += b.receita - b.despesas - b.debito; }
+  return acc;
+}
+
 function resumoMes(m) {
   const d = S.d, mes = d.meses[m];
   const despesas = d.contas.reduce((a, c) => a + totalConta(c, m), 0);
   const pago = d.contas.reduce((a, c) => a + pagoConta(c, m), 0);
   const pendente = d.contas.reduce((a, c) => a + pendenteConta(c, m), 0);
-  let pendAnterior = 0;
+  let pendAnterior = Number((d.saldoAnt || {}).pendente) || 0; // contas em aberto do ano anterior
   for (let k = 0; k < m; k++) pendAnterior += d.contas.reduce((a, c) => a + pendenteConta(c, k), 0);
   const extras = d.extras.filter(e => e.mes === mes).reduce((a, e) => a + e.valor, 0);
   const receita = d.receitaBase + extras;
   const debito = (d.debitos || []).filter(x => x.mes === mes).reduce((a, x) => a + x.valor, 0); // gastos no débito saem do saldo no mês
-  const saldoPrevisto = receita - despesas - pendAnterior - debito;
-  const saldoAtual = receita - pago - debito;
-  const comprometido = receita > 0 ? (despesas + pendAnterior + debito) / receita : 0;
+  // A partir do mês inicial, a sobra passa para o mês seguinte. As contas atrasadas já foram
+  // descontadas na sobra do mês delas, então não saem de novo da sobra prevista; o dinheiro delas
+  // ainda está na conta, por isso entram no "disponível agora".
+  const ini = Number((d.saldoAnt || {}).inicio) || 0, kMes = d.ano * 12 + m;
+  const acumula = ini > 0 && kMes >= ini, sobraAnt = sobraAnterior(m);
+  const atrasoNaConta = acumula && kMes > ini ? pendAnterior : 0;
+  const disponivel = receita + sobraAnt + atrasoNaConta;
+  const saldoPrevisto = acumula ? receita + sobraAnt - despesas - debito : receita - despesas - pendAnterior - debito;
+  const saldoAtual = disponivel - pago - debito;
+  const comprometido = receita + sobraAnt > 0 ? (receita + sobraAnt - saldoPrevisto) / (receita + sobraAnt) : 0;
   const nPagas = d.contas.filter(c => ['PAGO', 'ISENTO'].includes(c.meses[m].status)).length;
-  return { despesas, pago, pendente, pendAnterior, debito, extras, receita, saldoPrevisto, saldoAtual, comprometido, nPagas };
+  return { despesas, pago, pendente, pendAnterior, debito, extras, receita, sobraAnt, disponivel, saldoPrevisto, saldoAtual, comprometido, nPagas };
 }
 const ANO_HOJE = new Date().getFullYear(), MES_HOJE = new Date().getMonth();
 // Quantos meses do ano exibido já passaram (0 = ano futuro, 12 = ano passado)
@@ -834,7 +859,7 @@ function renderMeses() {
 function renderBento() {
   const r = resumoMes(S.mes), m = S.mes;
   const pct = Math.round(r.comprometido * 1000) / 10;
-  const base = Math.max(r.receita, r.despesas + r.pendAnterior + r.debito, 1);
+  const base = Math.max(r.disponivel, r.despesas + r.pendAnterior + r.debito, 1);
   const sobra = Math.max(0, r.saldoPrevisto);
   const fatias = [
     { v: r.pago, c: 'var(--menta)', n: 'Pago' },
@@ -863,7 +888,7 @@ function renderBento() {
       <div>
         <div class="rot">Sobra prevista em ${nomeMes(m)} <span class="pilula ${r.saldoPrevisto < 0 ? 'neg' : ''}">${pct.toLocaleString('pt-BR')}% comprometido</span></div>
         <div class="valor-grande ${r.saldoPrevisto < 0 ? 'neg' : ''}" id="vSaldo"></div>
-        <div class="sub">${r.saldoPrevisto < 0 ? 'As contas do mês passam da receita.' : 'É o que sobra depois de pagar todas as contas do mês.'}</div>
+        <div class="sub">${r.saldoPrevisto < 0 ? 'As contas do mês passam do dinheiro disponível.' : 'É o que sobra depois de pagar todas as contas do mês' + (r.sobraAnt ? `, contando ${brl(r.sobraAnt)} que sobraram de ${NOMES_MES[(m + 11) % 12].toLowerCase()}.` : '.')}</div>
         <div class="barra-receita">
           <div class="trilho">${fatias.map(f => `<span style="flex-grow:${Math.max(0, f.v) / base};background:${f.c}"></span>`).join('')}</div>
           <div class="leg">${fatias.filter(f => f.v > 0 || ['Pago', 'A pagar', 'Sobra'].includes(f.n)).map(f => `<span><i style="background:${f.c}"></i>${f.n} <b>${brl(f.v)}</b></span>`).join('')}</div>
@@ -874,9 +899,9 @@ function renderBento() {
         <div class="anel-centro"><b id="vPagas">0%</b><small>${r.nPagas} de ${S.d.contas.length} contas</small></div>
       </div>
     </div>
-    <div class="card metrica hover ${ent}" ${delay(1)}><div class="ic" style="background:var(--menta-2);color:var(--menta)">${I.entra}</div><div><small>Receita do mês</small><strong id="vRec"></strong><em>${r.extras ? '+ ' + brl(r.extras) + ' de extras' : 'salário'}</em></div></div>
+    <div class="card metrica hover ${ent}" ${delay(1)}><div class="ic" style="background:var(--menta-2);color:var(--menta)">${I.entra}</div><div><small>Receita do mês</small><strong id="vRec"></strong><em>${[r.extras ? '+ ' + brl(r.extras) + ' de extras' : '', r.sobraAnt ? '+ ' + brl(r.sobraAnt) + ' de sobra de ' + NOMES_MES[(m + 11) % 12].toLowerCase() : ''].filter(Boolean).join(' · ') || 'salário'}</em></div></div>
     <div class="card metrica hover ${ent}" ${delay(2)}><div class="ic" style="background:var(--cinza-2);color:var(--txt-2)">${I.sai}</div><div><small>Contas do mês</small><strong id="vDesp"></strong><em>${pct.toLocaleString('pt-BR')}% da receita</em></div></div>
-    <div class="card metrica hover ${ent}" ${delay(3)}><div class="ic" style="background:rgba(96,165,250,.14);color:var(--azul)">${I.carteira}</div><div><small>Disponível agora</small><strong id="vAtual"></strong><em>receita − já pago${r.debito ? ' − débito' : ''}</em></div></div>
+    <div class="card metrica hover ${ent}" ${delay(3)}><div class="ic" style="background:rgba(96,165,250,.14);color:var(--azul)">${I.carteira}</div><div><small>Disponível agora</small><strong id="vAtual"></strong><em>receita${r.sobraAnt ? ' + sobra' : ''} − já pago${r.debito ? ' − débito' : ''}</em></div></div>
     <div class="card metrica hover ${r.pendente + r.pendAnterior > 0 ? 'alerta' : ''} ${ent}" ${delay(4)}><div class="ic" style="background:var(--rosa-2);color:var(--rosa)">${I.alerta}</div><div><small>Falta pagar</small><strong id="vFalta"></strong><em>${r.pendAnterior ? 'inclui ' + brl(r.pendAnterior) + ' atrasado' : 'só deste mês'}</em></div></div>
     <div class="card proximos ${ent}" ${delay(5)}>
       <h3><span>Em aberto em ${nomeMes(m)}</span><span style="font-weight:500;color:var(--txt-3)">${abertos.length ? abertos.length + ' conta' + (abertos.length > 1 ? 's' : '') : ''}</span></h3>
